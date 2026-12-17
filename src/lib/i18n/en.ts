@@ -20,6 +20,7 @@ const en: Translations = {
   mode_20_sub: 'x1.5 points!',
   start: "Let's go! 🚀",
   leaderboard_nav: 'Leaderboard',
+  dots_nav: 'Connect the dots',
   score_label: 'Score:',
   check: 'Check ✓',
   btn_quit: 'Quit',

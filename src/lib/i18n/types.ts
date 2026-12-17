@@ -19,6 +19,7 @@ export interface Translations {
   mode_20_sub: string
   start: string
   leaderboard_nav: string
+  dots_nav: string
   score_label: string
   check: string
   btn_quit: string
