@@ -20,6 +20,7 @@ const es: Translations = {
   mode_20_sub: '¡x1.5 puntos!',
   start: '¡Empezamos! 🚀',
   leaderboard_nav: 'Clasificación',
+  dots_nav: 'Une los puntos',
   score_label: 'Puntos:',
   check: 'Comprobar ✓',
   btn_quit: 'Salir',

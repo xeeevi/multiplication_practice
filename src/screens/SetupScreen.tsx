@@ -276,6 +276,18 @@ export function SetupScreen({ onStart, onLeaderboard }: Props) {
       >
         {tr.leaderboard_nav}
       </button>
+
+      {/* Separate single-file game from public/dots.html */}
+      <a
+        href="./dots.html"
+        className="mx-auto mt-3.5 block w-fit rounded-[14px] border-2 border-b-[3px]
+                   border-school-orange border-b-school-orange-sh bg-transparent
+                   px-7 py-2.5 font-sans text-[0.98em] font-bold text-school-orange
+                   no-underline transition-all touch-manipulation active:translate-y-0.5
+                   hover:bg-school-orange hover:text-white"
+      >
+        {tr.dots_nav}
+      </a>
     </div>
   )
 }

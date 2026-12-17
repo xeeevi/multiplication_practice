@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Connect the Dots</title>
+<meta name="claude:search" content="A freehand connect-the-dots puzzle for young children with endless levels. Draw a line with a finger, pencil or mouse from a coloured dot to every other dot of the same colour, routing lines around each other and around dots. Glossy dots on soft paper, confetti and a chime when a level is solved.">
+
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    background: #f3ead8;
+    font-family: "Avenir Next Rounded", "Nunito", "Comic Sans MS", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+  }
+  header {
+    width: 100%; max-width: 680px; display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px 6px;
+  }
+  .level { font-size: 34px; font-weight: 800; color: #4a3f35; display: flex; align-items: center; gap: 8px; }
+  .level span.star { color: #f5b700; font-size: 38px; }
+  button {
+    font: inherit; border: none; cursor: pointer; border-radius: 22px;
+    background: #fffdf7; color: #4a3f35; font-size: 34px; width: 68px; height: 68px;
+    box-shadow: 0 4px 0 #ddcfb6; touch-action: manipulation;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #ddcfb6; }
+  a.home { display: grid; place-items: center; text-decoration: none; font-size: 34px; width: 68px; height: 68px;
+           border-radius: 22px; background: #fffdf7; color: #4a3f35; box-shadow: 0 4px 0 #ddcfb6; }
+  main { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 8px 12px 18px; }
+  canvas#board {
+    touch-action: none; border-radius: 28px;
+    background: radial-gradient(circle at 30% 20%, #fffefa, #fdf6e6 70%, #f8eed9);
+    box-shadow: 0 6px 0 #ddcfb6, inset 0 0 0 1px #efe3cb;
+  }
+  canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #next {
+    position: fixed; left: 50%; top: 50%; width: 170px; height: 170px; border-radius: 50%;
+    font-size: 90px; background: #3cc46a; color: #fff; box-shadow: 0 8px 0 #2a9150;
+    transform: translate(-50%, -50%) scale(0); transition: transform .35s cubic-bezier(.3,1.6,.5,1);
+  }
+  #next.show { transform: translate(-50%, -50%) scale(1); }
+  #next:active { transform: translate(-50%, calc(-50% + 5px)) scale(1); box-shadow: 0 3px 0 #2a9150; }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="./" aria-label="Back to the menu">⌂</a>
+  <div class="level"><span class="star">★</span><span id="levelNum">1</span></div>
+  <button id="restart" aria-label="Start this level again">↺</button>
+</header>
+<main><canvas id="board"></canvas></main>
+<canvas id="fx"></canvas>
+<button id="next" aria-label="Next level">▶</button>
+
+<script>
+// ===== LOGIC START (no DOM here: test/levels.mjs runs this part in Node)
+// Units are lattice cells: dot i sits at (x, y) = (column + 0.5, row + 0.5) on an n×n board.
+const DOT_R = 0.42, STROKE_W = 0.26;
+const HIT_LINE = 0.9 * STROKE_W;          // a new line this close to an old one removes the old one
+const HIT_DOT = DOT_R + 0.4 * STROKE_W;   // this close to another colour's dot stops the line
+const NEAR_DOT = DOT_R + 0.5 * STROKE_W;  // this close to an own-colour dot ends the line there; lines may meet here
+const STEP = 0.08;                        // pen movement is checked in steps this long
+
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const shuffle = (a, rand) => {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+
+// cross: how many times straight lines must run into another colour's dot or line (see interest()).
+function levelSpec(level) {
+  if (level === 1) return { n: 4, colors: 1, min: 2, max: 2, cross: 0 };
+  if (level <= 3) return { n: 4, colors: 2, min: 2, max: 2, cross: 1 };
+  if (level <= 6) return { n: 5, colors: 2, min: 2, max: 3, cross: 1 };
+  if (level <= 12) return { n: 5, colors: 3, min: 2, max: 3, cross: 2 };
+  if (level <= 24) return { n: 6, colors: 3, min: 2, max: 4, cross: 2 };
+  return { n: 6 + (level % 2), colors: level % 3 ? 3 : 4, min: 2, max: 4, cross: 3 };
+}
+
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+// Random dots, or a symmetric layout: left–right mirror or half-turn. Same-colour dots never touch.
+function placeDots({ n, colors, min, max }, rand) {
+  const dots = [], taken = new Map();
+  const fits = (r, c, k) => !taken.has(r * n + c) &&
+    !SIDES.some(([dr, dc]) => { const rr = r + dr, cc = c + dc; return rr >= 0 && cc >= 0 && rr < n && cc < n && taken.get(rr * n + cc) === k; });
+  const put = (r, c, k) => { taken.set(r * n + c, k); dots.push({ x: c + 0.5, y: r + 0.5, color: k }); };
+  const pick = colors > 1 ? rand() : 1;
+  const partner = pick < 0.25 ? (r, c) => [r, n - 1 - c] : pick < 0.45 ? (r, c) => [n - 1 - r, n - 1 - c] : null;
+  for (let k = 0; k < colors; k++) {
+    const count = min + Math.floor(rand() * (max - min + 1));
+    for (let placed = 0, tries = 0; placed < count;) {
+      if (++tries > 200) return null;
+      const r = Math.floor(rand() * n), c = Math.floor(rand() * n);
+      if (!fits(r, c, k)) continue;
+      const [pr, pc] = partner ? partner(r, c) : [r, c];
+      if (pr === r && pc === c) { put(r, c, k); placed++; continue; }
+      if (placed + 2 > max || Math.abs(pr - r) + Math.abs(pc - c) < 2 || !fits(pr, pc, k)) continue;
+      put(r, c, k); put(pr, pc, k); placed += 2;
+    }
+  }
+  return dots;
+}
+
+// Join each colour's dots as a tree of non-touching lines on a fine grid (3 lanes per cell).
+// Each line runs dot to dot, so the player can draw it. Returns null if some colour cannot be joined.
+function route(n, dots, order, rand) {
+  const F = 3 * n, N = F * F;
+  const block = new Int16Array(N).fill(-1), used = new Uint8Array(N);
+  dots.forEach((d, i) => {
+    const c0 = 3 * (d.x - 0.5), r0 = 3 * (d.y - 0.5);
+    for (let r = r0; r < r0 + 3; r++) for (let c = c0; c < c0 + 3; c++) block[r * F + c] = i;
+  });
+  const centre = i => (3 * dots[i].y - 0.5) * F + 3 * dots[i].x - 0.5;
+  // Lines enter a dot only through the middle of one of its sides, one line per side, so two
+  // lines never squeeze together just outside a dot. Its corner cells are closed.
+  dots.forEach((d, i) => {
+    const m = centre(i);
+    for (const f of [m - F - 1, m - F + 1, m + F - 1, m + F + 1]) used[f] = 1;
+  });
+  const nbrs = f => {
+    const r = Math.floor(f / F), c = f % F, out = [];
+    if (r > 0) out.push(f - F); if (r < F - 1) out.push(f + F);
+    if (c > 0) out.push(f - 1); if (c < F - 1) out.push(f + 1);
+    return out;
+  };
+
+  // Cheapest path from dot a's centre into any dot of `joined`. Lanes beside other lines or
+  // other colours' dots cost more, so solutions leave room for a child's wobbly finger.
+  function search(a, joined) {
+    const k = dots[a].color, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+    const crowded = g => nbrs(g).some(h => used[h] || (block[h] >= 0 && dots[block[h]].color !== k));
+    const buckets = [[centre(a)]];
+    dist[centre(a)] = 0;
+    for (let d = 0; d < buckets.length; d++) {
+      for (const f of buckets[d] || []) {
+        if (dist[f] !== d) continue;
+        if (joined.has(block[f])) {
+          const cells = [];
+          for (let g = f; g >= 0; g = prev[g]) cells.push([g % F, Math.floor(g / F)]);
+          cells.reverse().forEach(([c, r]) => { const g = r * F + c; if (g !== centre(a) && g !== centre(block[f])) used[g] = 1; });
+          return { color: k, a, b: block[f], cells };
+        }
+        for (const g of shuffle(nbrs(f), rand)) {
+          if (used[g] || (block[g] >= 0 && block[g] !== a && !joined.has(block[g]))) continue;
+          const nd = d + (block[g] < 0 && crowded(g) ? 3 : 1);
+          if (nd < dist[g]) { dist[g] = nd; prev[g] = f; (buckets[nd] ||= []).push(g); }
+        }
+      }
+    }
+    return null;
+  }
+
+  const paths = [];
+  for (const k of order) {
+    const mine = dots.flatMap((d, i) => d.color === k ? [i] : []);
+    const joined = new Set([mine[0]]);
+    while (joined.size < mine.length) {
+      let a = -1, best = Infinity;
+      for (const i of mine) if (!joined.has(i))
+        for (const j of joined) { const dd = Math.hypot(dots[i].x - dots[j].x, dots[i].y - dots[j].y); if (dd < best) { best = dd; a = i; } }
+      const p = search(a, joined);
+      if (!p) return null;
+      paths.push(p); joined.add(a);
+    }
+  }
+  return paths;
+}
+
+const segDist = (px, py, ax, ay, bx, by) => {
+  const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+};
+const side = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+const crosses = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+
+// How often the obvious straight line for a solution line hits another colour's dot or line.
+function interest(dots, paths) {
+  let score = 0;
+  for (const p of paths) {
+    const A = dots[p.a], B = dots[p.b];
+    for (const d of dots) if (d.color !== p.color && segDist(d.x, d.y, A.x, A.y, B.x, B.y) < DOT_R + STROKE_W / 2) score++;
+    for (const q of paths) if (q.color !== p.color && crosses(A, B, dots[q.a], dots[q.b])) score += 0.5;
+  }
+  return score;
+}
+
+// Level N is always the same puzzle. paths is the built-in solution.
+function generate(level) {
+  const spec = levelSpec(level), rand = rng(level * 7919 + 13);
+  for (let attempt = 0; ; attempt++) {
+    const need = Math.max(0, spec.cross - Math.floor(attempt / 100));
+    const dots = placeDots(spec, rand);
+    if (!dots) continue;
+    const order = [...Array(spec.colors).keys()];
+    for (let t = 0; t < 3; t++) {
+      const paths = route(spec.n, dots, shuffle(order, rand), rand);
+      if (paths && interest(dots, paths) >= need) return { n: spec.n, dots, paths };
+    }
+  }
+}
+
+// ---- Playing. A stroke is { color, a, b, pts: [[x, y, free]] }; free = not near any dot.
+const newGame = puzzle => ({ puzzle, strokes: [], cur: null });
+const nearAnyDot = (dots, x, y) => dots.some(d => Math.hypot(d.x - x, d.y - y) < NEAR_DOT);
+
+// Pen down: on a dot starts a line, on a line erases it. Returns "start", "erase" or "".
+function beginStroke(g, x, y) {
+  const { dots } = g.puzzle;
+  let a = -1, best = DOT_R * 1.2;
+  dots.forEach((d, i) => { const dd = Math.hypot(d.x - x, d.y - y); if (dd < best) { best = dd; a = i; } });
+  if (a >= 0) {
+    g.cur = { color: dots[a].color, a, b: -1, pts: [[dots[a].x, dots[a].y, false]], blocked: false };
+    return "start";
+  }
+  const k = g.strokes.findIndex(s => s.pts.some(p => Math.hypot(p[0] - x, p[1] - y) < STROKE_W));
+  if (k < 0) return "";
+  g.strokes.splice(k, 1);
+  return "erase";
+}
+
+// Pen move. Returns "done" (reached an own-colour dot), "blocked" (hit another colour's dot),
+// "cut" (removed a line it ran into) or "".
+function extendStroke(g, x, y) {
+  const c = g.cur, { dots, n } = g.puzzle;
+  if (!c) return "";
+  x = Math.max(0, Math.min(n, x)); y = Math.max(0, Math.min(n, y));
+  const [lx, ly] = c.pts.at(-1);
+  if (c.blocked) {
+    if (Math.hypot(x - lx, y - ly) > 0.3) return "";   // carry on only from where the line stopped
+    c.blocked = false;
+  }
+  const steps = Math.ceil(Math.hypot(x - lx, y - ly) / STEP);
+  let result = "";
+  for (let s = 1; s <= steps; s++) {
+    const qx = lx + (x - lx) * s / steps, qy = ly + (y - ly) * s / steps;
+    for (let i = 0; i < dots.length; i++) {
+      const d = dots[i], dd = Math.hypot(d.x - qx, d.y - qy);
+      if (i === c.a) continue;
+      if (d.color === c.color && dd < NEAR_DOT) {
+        c.pts.push([d.x, d.y, false]); c.b = i;
+        g.strokes.push(c); g.cur = null;
+        return "done";
+      }
+      if (d.color !== c.color && dd < HIT_DOT) { c.blocked = true; return "blocked"; }
+    }
+    const free = !nearAnyDot(dots, qx, qy);
+    if (free) {
+      const before = g.strokes.length;
+      g.strokes = g.strokes.filter(st => !st.pts.some(p => p[2] && Math.hypot(p[0] - qx, p[1] - qy) < HIT_LINE));
+      if (g.strokes.length < before) result = "cut";
+    }
+    c.pts.push([qx, qy, free]);
+  }
+  return result;
+}
+
+// Pen up before reaching a dot: the line is discarded.
+function endStroke(g) { g.cur = null; }
+
+// Colours whose dots are all one connected group.
+function joinedColours(g) {
+  const { dots } = g.puzzle, parent = dots.map((_, i) => i);
+  const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  for (const s of g.strokes) parent[find(s.a)] = find(s.b);
+  const root = new Map(), split = new Set();
+  dots.forEach((d, i) => {
+    if (!root.has(d.color)) root.set(d.color, find(i));
+    else if (root.get(d.color) !== find(i)) split.add(d.color);
+  });
+  return new Set([...root.keys()].filter(k => !split.has(k)));
+}
+const isWon = g => joinedColours(g).size === new Set(g.puzzle.dots.map(d => d.color)).size;
+// ===== LOGIC END
+
+const COLORS = [
+  { base: "#f2545b", light: "#ffa3a6", dark: "#bf3038" },
+  { base: "#3a86ff", light: "#9cc2ff", dark: "#1f5cc4" },
+  { base: "#38b85a", light: "#97e6ac", dark: "#22833b" },
+  { base: "#9b5de5", light: "#d2b2f7", dark: "#6c35b5" },
+];
+
+// ---------- Game state ----------
+const board = document.getElementById("board");
+const ctx = board.getContext("2d");
+const store = { get() { try { return localStorage.getItem("ctd-free-level"); } catch { return null; } },
+                set(v) { try { localStorage.setItem("ctd-free-level", v); } catch {} } };
+let level = Math.max(1, parseInt(store.get() || "1", 10));
+let game, won = false, cell = 0;
+
+function startLevel() {
+  game = newGame(generate(level));
+  won = false;
+  document.getElementById("levelNum").textContent = level;
+  document.getElementById("next").classList.remove("show");
+  store.set(level);
+  resize();
+}
+
+const toBoard = e => { const r = board.getBoundingClientRect(); return [(e.clientX - r.left) / cell, (e.clientY - r.top) / cell]; };
+
+function react(result) {
+  if (result === "cut") tone(220, 0, 0.12);
+  if (result === "blocked") tone(150, 0, 0.15);
+  if (result === "done") {
+    blip(game.strokes.at(-1).color);
+    if (isWon(game)) win();
+  }
+}
+
+board.addEventListener("pointerdown", e => {
+  if (won) return;
+  unlockAudio();
+  if (beginStroke(game, ...toBoard(e)) === "start") board.setPointerCapture(e.pointerId);
+  draw();
+});
+board.addEventListener("pointermove", e => {
+  if (!game.cur) return;
+  // Coalesced events give the full pen path on iPad, not just one point per frame.
+  const all = e.getCoalescedEvents?.();
+  for (const ev of all?.length ? all : [e]) react(extendStroke(game, ...toBoard(ev)));
+  draw();
+});
+const release = () => { endStroke(game); draw(); };
+board.addEventListener("pointerup", release);
+board.addEventListener("pointercancel", release);
+
+document.getElementById("restart").onclick = () => { if (!won) { game = newGame(game.puzzle); draw(); } };
+document.getElementById("next").onclick = () => { level++; startLevel(); };
+
+// ---------- Drawing ----------
+function resize() {
+  const main = document.querySelector("main");
+  const size = Math.min(main.clientWidth - 24, main.clientHeight - 26, 680);
+  cell = size / game.puzzle.n;
+  const dpr = window.devicePixelRatio || 1;
+  board.style.width = board.style.height = size + "px";
+  board.width = board.height = Math.round(size * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fx.width = innerWidth * dpr; fx.height = innerHeight * dpr;
+  fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+window.addEventListener("resize", resize);
+
+// Smooth the pen path: average nearby points, then a quadratic curve through the midpoints.
+function inkPath(pts) {
+  const p = pts.map((q, i) => {
+    if (i === 0 || i === pts.length - 1) return q;
+    let x = 0, y = 0, w = 0;
+    for (let j = Math.max(0, i - 3); j <= Math.min(pts.length - 1, i + 3); j++) { x += pts[j][0]; y += pts[j][1]; w++; }
+    return [x / w, y / w];
+  });
+  ctx.beginPath();
+  ctx.moveTo(p[0][0] * cell, p[0][1] * cell);
+  for (let i = 1; i < p.length - 1; i++)
+    ctx.quadraticCurveTo(p[i][0] * cell, p[i][1] * cell, (p[i][0] + p[i + 1][0]) / 2 * cell, (p[i][1] + p[i + 1][1]) / 2 * cell);
+  ctx.lineTo(p.at(-1)[0] * cell, p.at(-1)[1] * cell);
+}
+
+function drawStroke(s, alpha) {
+  const col = COLORS[s.color];
+  ctx.globalAlpha = alpha;
+  inkPath(s.pts);
+  ctx.strokeStyle = col.dark; ctx.lineWidth = STROKE_W * cell + 3; ctx.stroke();
+  ctx.strokeStyle = col.base; ctx.lineWidth = STROKE_W * cell; ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  const { n, dots } = game.puzzle;
+  ctx.clearRect(0, 0, n * cell, n * cell);
+  ctx.lineCap = ctx.lineJoin = "round";
+  game.strokes.forEach(s => drawStroke(s, 1));
+  if (game.cur) drawStroke(game.cur, game.cur.blocked ? 0.35 : 0.8);
+
+  const joined = joinedColours(game);
+  const r = DOT_R * cell;
+  dots.forEach(d => {
+    const x = d.x * cell, y = d.y * cell, col = COLORS[d.color];
+    const grad = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+    grad.addColorStop(0, col.light); grad.addColorStop(0.55, col.base); grad.addColorStop(1, col.dark);
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    ctx.beginPath(); ctx.ellipse(x - r * 0.32, y - r * 0.38, r * 0.26, r * 0.16, -0.6, 0, Math.PI * 2); ctx.fill();
+    if (joined.has(d.color)) {
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = cell * 0.05;
+      ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+}
+
+// ---------- Sound ----------
+let audio;
+function unlockAudio() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === "suspended") audio.resume();
+}
+function tone(freq, at, dur = 0.18) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+  o.type = "triangle"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+const blip = k => tone([523, 659, 784, 988][k], 0);
+
+// ---------- Winning ----------
+const fx = document.getElementById("fx");
+const fxCtx = fx.getContext("2d");
+let confetti = [];
+
+function win() {
+  won = true;
+  [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.3));
+  for (let i = 0; i < 160; i++) {
+    confetti.push({
+      x: innerWidth / 2, y: innerHeight / 2,
+      vx: (Math.random() - 0.5) * 18, vy: -Math.random() * 16 - 4,
+      r: 5 + Math.random() * 7, color: COLORS[i % COLORS.length].base,
+      spin: Math.random() * 6, life: 120 + Math.random() * 60,
+    });
+  }
+  requestAnimationFrame(animate);
+  setTimeout(() => document.getElementById("next").classList.add("show"), 700);
+}
+
+function animate() {
+  fxCtx.clearRect(0, 0, innerWidth, innerHeight);
+  confetti = confetti.filter(p => --p.life > 0);
+  confetti.forEach(p => {
+    p.vy += 0.45; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.spin += 0.2;
+    fxCtx.save(); fxCtx.translate(p.x, p.y); fxCtx.rotate(p.spin);
+    fxCtx.fillStyle = p.color; fxCtx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+    fxCtx.restore();
+  });
+  if (confetti.length) requestAnimationFrame(animate);
+}
+
+startLevel();
+</script>
+</body>
+</html>
