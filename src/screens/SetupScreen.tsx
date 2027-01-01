@@ -1,13 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import type { Mode, Operation } from '../types'
 import { useLanguage } from '../hooks/useLanguage'
-import { loadPlayerName, savePlayerName } from '../lib/storage/playerName'
+import { loadPlayerName } from '../lib/storage/playerName'
 import { getWeakProblems } from '../lib/storage/errorStats'
 import type { StartConfig } from '../hooks/useGame'
 
 interface Props {
   onStart: (config: StartConfig) => void
-  onLeaderboard: () => void
+  onBack: () => void
 }
 
 type TopMode = '+' | '-' | '×' | '÷' | 'mixed'
@@ -22,9 +22,8 @@ const MODES: { key: Mode; icon: string }[] = [
   { key: '20',   icon: '🕐' },
 ]
 
-export function SetupScreen({ onStart, onLeaderboard }: Props) {
+export function SetupScreen({ onStart, onBack }: Props) {
   const { tr } = useLanguage()
-  const [name, setName]         = useState(() => loadPlayerName())
   const [topMode, setTopMode]   = useState<TopMode>('+')
   // Shared per-op configs (persist across mode switches)
   const [tables, setTables]     = useState<Set<number>>(new Set(ALL_TABLES))
@@ -32,8 +31,6 @@ export function SetupScreen({ onStart, onLeaderboard }: Props) {
   const [divAid, setDivAid]     = useState(false)
   const [mixedOps, setMixedOps] = useState<Set<Operation>>(new Set(['+', '-', '×', '÷']))
   const [mode, setMode]         = useState<Mode | null>(null)
-
-  useEffect(() => { savePlayerName(name) }, [name])
 
   // ── Derived ──────────────────────────────────────────────────────────────
   const isDivL1 = topMode === '÷' && divLevel === 1
@@ -55,7 +52,7 @@ export function SetupScreen({ onStart, onLeaderboard }: Props) {
   function selectNone() { setTables(new Set()) }
   function selectHard() { setTables(new Set(HARD_TABLES)) }
   function selectWeak() {
-    const weak = getWeakProblems(name)
+    const weak = getWeakProblems(loadPlayerName())
     if (weak.length === 0) { alert(tr.no_data_alert); return }
     setTables(new Set(weak.map(w => w.a)))
   }
@@ -115,22 +112,6 @@ export function SetupScreen({ onStart, onLeaderboard }: Props) {
 
   return (
     <div>
-      {/* Name */}
-      <div className="mb-5 rounded-[20px] bg-school-card px-5 py-4 text-center shadow-[0_4px_0_#e0d5c8]">
-        <label className="mb-2 block text-sm font-bold text-school-soft">{tr.name_label}</label>
-        <input
-          type="text"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          placeholder={tr.name_placeholder}
-          maxLength={15}
-          className="w-56 rounded-xl border-2 border-b-[3px] border-[#ddd] border-b-[#c8bfb5]
-                     bg-school-card2 px-5 py-2.5 text-center font-sans text-[1.2em]
-                     font-bold text-school-text outline-none
-                     focus:border-school-blue focus:border-b-school-blue-sh"
-        />
-      </div>
-
       {/* 5-mode strip */}
       <div className="mb-5 grid grid-cols-5 gap-1.5">
         {topModes.map(({ key, symbol, label }) => (
@@ -267,27 +248,13 @@ export function SetupScreen({ onStart, onLeaderboard }: Props) {
       </button>
 
       <button
-        onClick={onLeaderboard}
-        className="mx-auto mt-3.5 block rounded-[14px] border-2 border-b-[3px]
-                   border-school-orange border-b-school-orange-sh bg-transparent
-                   px-7 py-2.5 font-sans text-[0.98em] font-bold text-school-orange
-                   transition-all touch-manipulation active:translate-y-0.5
-                   hover:bg-school-orange hover:text-white"
+        onClick={onBack}
+        className="mx-auto mt-3.5 block rounded-[14px] border-2 border-b-[3px] border-school-border
+                   border-b-[#c8bfb5] bg-school-card px-7 py-2.5 font-sans text-[0.98em] font-bold
+                   text-school-soft transition-all touch-manipulation active:translate-y-0.5"
       >
-        {tr.leaderboard_nav}
+        {tr.btn_back}
       </button>
-
-      {/* Separate single-file game from public/dots.html */}
-      <a
-        href="./dots.html"
-        className="mx-auto mt-3.5 block w-fit rounded-[14px] border-2 border-b-[3px]
-                   border-school-orange border-b-school-orange-sh bg-transparent
-                   px-7 py-2.5 font-sans text-[0.98em] font-bold text-school-orange
-                   no-underline transition-all touch-manipulation active:translate-y-0.5
-                   hover:bg-school-orange hover:text-white"
-      >
-        {tr.dots_nav}
-      </a>
     </div>
   )
 }

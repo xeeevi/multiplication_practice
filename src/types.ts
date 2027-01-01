@@ -2,11 +2,17 @@
 // Shared domain types for the multiplication practice app
 // ---------------------------------------------------------------------------
 
+import type { Difficulty } from './lib/dots/types'
+
 export type Lang = 'ca' | 'es' | 'en'
 
 export type Mode = 'free' | '5' | '10' | '20'
 
-export type Screen = 'setup' | 'game' | 'results' | 'leaderboard'
+export type Screen =
+  | 'home'
+  | 'setup' | 'game' | 'results'
+  | 'dots-setup' | 'dots-game' | 'dots-results'
+  | 'leaderboard'
 
 export type Operation = '×' | '+' | '-' | '÷'
 
@@ -36,6 +42,22 @@ export interface ScoreEntry {
   bestStreak: number
   tables: number[]
   mode: Mode
+  date: string
+}
+
+/** Totals of one connect-the-dots game. */
+export interface DotsResult {
+  score: number
+  /** Levels solved. */
+  levels: number
+  /** Levels solved without removing a line. */
+  clean: number
+}
+
+/** One saved connect-the-dots game. */
+export interface DotsScoreEntry extends DotsResult {
+  name: string
+  difficulty: Difficulty
   date: string
 }
 

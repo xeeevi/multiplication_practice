@@ -1,6 +1,6 @@
-# Practica les Taules de Multiplicar 🔢
+# Juga i pensa! 🔢🔴
 
-Multiplication tables practice app for primary-school children. Friendly school theme, on-screen number pad, adaptive question selection, and support for **Catalan**, **Spanish**, and **UK English**.
+Two games for primary-school children: maths practice and a connect-the-dots puzzle. Friendly school theme, on-screen number pad, adaptive question selection, and support for **Catalan**, **Spanish**, and **UK English**.
 
 [![Build & Deploy](https://github.com/YOUR_USER/YOUR_REPO/actions/workflows/deploy.yml/badge.svg)](https://github.com/YOUR_USER/YOUR_REPO/actions/workflows/deploy.yml)
 
@@ -10,7 +10,8 @@ Multiplication tables practice app for primary-school children. Friendly school 
 - **Per-user stats** — multiple children can share one device; stats are partitioned by name
 - **On-screen number pad** — works on tablets and phones without a physical keyboard
 - **4 modes** — free practice, 5 s, 10 s, 20 s (with score multipliers)
-- **Leaderboard** — top 50 scores stored locally (localStorage — no server)
+- **Connect the dots** — freehand puzzles with exactly one solution, in three difficulties
+- **Leaderboard** — top 50 scores per game stored locally (localStorage — no server)
 - **Three languages** — CA / ES / EN, switchable at any time
 
 ## Using the app
@@ -19,8 +20,8 @@ Visit the live site: **https://YOUR_USER.github.io/YOUR_REPO/**
 
 1. Choose your language (top-right)
 2. Enter your name
-3. Pick the tables you want to practise
-4. Choose a time mode and tap **Comencem!**
+3. Choose a game
+4. Maths: pick what to practise and a time mode, then tap **Comencem!** Connect the dots: pick a difficulty
 
 ## Development
 
@@ -52,10 +53,11 @@ In your repo: **Settings → Pages → Source → GitHub Actions**. The `deploy.
 ```
 src/
   lib/game/        Question generation, scoring, constants
+  lib/dots/        Connect-the-dots solver, generator, drawing rules
   lib/storage/     localStorage helpers (scores, stats, name, language)
   lib/i18n/        Translation objects — ca.ts, es.ts, en.ts
   hooks/           useGame (reducer), useLanguage (context), useCoarsePointer
-  screens/         SetupScreen, GameScreen, ResultsScreen, LeaderboardScreen
+  screens/         Home, setup and game screens for each game, results, leaderboard
   components/      NumberPad, ProgressBar, Confetti, LanguageBar, BackgroundDeco
 ```
 

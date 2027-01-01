@@ -19,7 +19,6 @@ export interface Translations {
   mode_20_sub: string
   start: string
   leaderboard_nav: string
-  dots_nav: string
   score_label: string
   check: string
   btn_quit: string
@@ -95,4 +94,30 @@ export interface Translations {
   div_unequal_bags: string
   div_too_many_left: string
   div_instruction: string
+
+  // Home and connect the dots
+  app_title: string
+  game_maths: string
+  game_maths_hint: string
+  game_dots: string
+  game_dots_hint: string
+  btn_back: string
+  dots_rules: string
+  dots_easy: string
+  dots_easy_hint: string
+  dots_medium: string
+  dots_medium_hint: string
+  dots_hard: string
+  dots_hard_hint: string
+  dots_next: string
+  dots_clear: string
+  dots_restart: string
+  dots_restart_confirm: string
+  dots_finish: string
+  dots_clean_bonus: string
+  dots_results_title: string
+  dots_stat_levels: string
+  dots_stat_clean: string
+  lb_col_levels: string
+  dots_level: (n: number) => string
 }

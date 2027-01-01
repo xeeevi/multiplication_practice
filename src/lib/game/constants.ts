@@ -11,6 +11,7 @@ export const STORAGE_KEYS = {
   lang:       'mult_lang',
   opsScores:  'ops_practice_scores',
   opsErrors:  'ops_practice_errors',
+  dotsScores: 'dots_scores',
 } as const
 
 /** Seconds allowed per question for each timed mode (null = unlimited). */

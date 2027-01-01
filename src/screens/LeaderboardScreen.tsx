@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Mode, GameType } from '../types'
+import type { DotsScoreEntry, Mode } from '../types'
 import { useLanguage } from '../hooks/useLanguage'
 import { getScores, clearScores, filterScores } from '../lib/storage/scores'
 import { STORAGE_KEYS } from '../lib/game/constants'
@@ -7,11 +7,12 @@ import { getAllUserReports, buildUserReport } from '../lib/storage/reportHelper'
 import type { UserReport } from '../lib/storage/reportHelper'
 
 interface Props {
+  initialView: 'mult' | 'dots'
   onBack: () => void
   reportEnabled: boolean
 }
 
-type LbView = GameType | 'report'
+type LbView = 'mult' | 'ops' | 'dots' | 'report'
 type Filter = Mode | 'all'
 
 const MODE_TABS: { key: Filter; labelKey: string }[] = [
@@ -87,28 +88,34 @@ function ReportCard({ report, tr }: { report: UserReport; tr: ReturnType<typeof 
   )
 }
 
-export function LeaderboardScreen({ onBack, reportEnabled }: Props) {
+export function LeaderboardScreen({ initialView, onBack, reportEnabled }: Props) {
   const { tr } = useLanguage()
-  const [view, setView]                   = useState<LbView>('mult')
+  const [view, setView]                   = useState<LbView>(initialView)
   const [filter, setFilter]               = useState<Filter>('all')
   const [selectedUserKey, setSelectedUser] = useState<string | null>(null)
 
   const scoreStorageKey = view === 'ops' ? STORAGE_KEYS.opsScores : STORAGE_KEYS.scores
   const [scores, setScores] = useState(() => getScores(scoreStorageKey))
+  const [dotsScores, setDotsScores] = useState(() => getScores<DotsScoreEntry>(STORAGE_KEYS.dotsScores))
 
   function switchView(next: LbView) {
     setView(next)
     setFilter('all')
     setSelectedUser(null)
-    if (next !== 'report') {
+    if (next === 'mult' || next === 'ops') {
       setScores(getScores(next === 'ops' ? STORAGE_KEYS.opsScores : STORAGE_KEYS.scores))
     }
   }
 
   function handleClear() {
     if (window.confirm(tr.clear_confirm)) {
-      clearScores(scoreStorageKey)
-      setScores([])
+      if (view === 'dots') {
+        clearScores(STORAGE_KEYS.dotsScores)
+        setDotsScores([])
+      } else {
+        clearScores(scoreStorageKey)
+        setScores([])
+      }
     }
   }
 
@@ -116,7 +123,16 @@ export function LeaderboardScreen({ onBack, reportEnabled }: Props) {
     return mode === 'free' ? tr.lb_mode_free : tr.lb_mode_timed(mode)
   }
 
-  const visible = filterScores(scores, filter).slice(0, 20)
+  const difficultyLabel = { easy: tr.dots_easy, medium: tr.dots_medium, hard: tr.dots_hard }
+  const columns = view === 'dots'
+    ? [tr.lb_col_rank, tr.lb_col_name, tr.lb_col_score, tr.lb_col_levels, tr.lb_col_mode]
+    : [tr.lb_col_rank, tr.lb_col_name, tr.lb_col_score, tr.lb_col_hits, tr.lb_col_mode]
+  const rows = view === 'dots'
+    ? dotsScores.map((s) => ({ ...s, detail: String(s.levels), modeText: difficultyLabel[s.difficulty] }))
+    : filterScores(scores, filter).map((s) => ({
+        ...s, detail: `${s.correct}/${s.correct + s.wrong}`, modeText: modeLabel(s.mode),
+      }))
+  const visible = rows.slice(0, 20)
 
   const tabBtn = (key: LbView, label: string) => (
     <button
@@ -144,6 +160,7 @@ export function LeaderboardScreen({ onBack, reportEnabled }: Props) {
       <div className="mb-4 flex gap-2">
         {tabBtn('mult', tr.op_mult)}
         {tabBtn('ops',  tr.mode_tab_mixed)}
+        {tabBtn('dots', tr.game_dots)}
         {reportEnabled && tabBtn('report', tr.lb_tab_report)}
       </div>
 
@@ -214,10 +231,10 @@ export function LeaderboardScreen({ onBack, reportEnabled }: Props) {
         )
       })()}
 
-      {/* ── Scores view (mult / ops) ─────────────────────────────────── */}
+      {/* ── Scores view ─────────────────────────────────── */}
       {view !== 'report' && (
         <>
-          <div className="mb-4 flex flex-wrap justify-center gap-2">
+          {view !== 'dots' && <div className="mb-4 flex flex-wrap justify-center gap-2">
             {MODE_TABS.map(({ key, labelKey }) => (
               <button
                 key={key}
@@ -233,7 +250,7 @@ export function LeaderboardScreen({ onBack, reportEnabled }: Props) {
                 {tr[labelKey as keyof typeof tr] as string}
               </button>
             ))}
-          </div>
+          </div>}
 
           <div className="mb-4 overflow-x-auto rounded-[22px] bg-school-card p-6 shadow-[0_4px_0_#e0d5c8]">
             {visible.length === 0 ? (
@@ -242,7 +259,7 @@ export function LeaderboardScreen({ onBack, reportEnabled }: Props) {
               <table className="w-full border-collapse">
                 <thead>
                   <tr>
-                    {[tr.lb_col_rank, tr.lb_col_name, tr.lb_col_score, tr.lb_col_hits, tr.lb_col_mode].map((h) => (
+                    {columns.map((h) => (
                       <th
                         key={h}
                         className="border-b-2 border-school-card2 pb-2 pt-0 text-left
@@ -273,10 +290,10 @@ export function LeaderboardScreen({ onBack, reportEnabled }: Props) {
                         <td className="px-2 py-2.5 text-[0.93em] text-school-text">{s.name}</td>
                         <td className={`px-2 py-2.5 text-[0.93em] ${rankCls}`}>{s.score}</td>
                         <td className="px-2 py-2.5 text-[0.93em] text-school-text">
-                          {s.correct}/{s.correct + s.wrong}
+                          {s.detail}
                         </td>
                         <td className="px-2 py-2.5 text-[0.93em] text-school-text">
-                          {modeLabel(s.mode)}
+                          {s.modeText}
                         </td>
                       </tr>
                     )
