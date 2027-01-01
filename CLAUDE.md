@@ -1,13 +1,13 @@
-# Practica les Taules - Multiplication Practice App
+# Juga i pensa! - Maths Practice and Connect the Dots
 
 ## Project Overview
-A single-page web app (in Catalan) for an 8-year-old to practice multiplication tables (1-10). Built as a single `index.html` file with embedded CSS and JS — no build tools or dependencies.
+A web app (Catalan, Spanish, UK English) with two games for children: maths practice (tables 1-10, adding, taking away, division) and connect the dots. Both share the player name and the leaderboard screen. React + TypeScript + Tailwind, built by Vite into one self-contained `index.html` and deployed to GitHub Pages on push to `main`.
 
 ## Architecture
-- **Single file**: `index.html` contains all HTML, CSS, and JS
-- **No frameworks**: Vanilla HTML/CSS/JS only
+- **Screens**: `src/App.tsx` switches between them with the `Screen` state; there is no router. Home (name, choice of game, leaderboard) leads to each game's setup, game and results screens. `ResultsScreen` and `LeaderboardScreen` serve both games.
 - **Storage**:
   - `mult_practice_scores` — JSON array of score entries (leaderboard, up to 50)
+  - `ops_practice_scores`, `dots_scores` — the same for mixed operations and connect the dots, ranked separately
   - `mult_practice_errors` — nested JSON `{ "<lowercase-name>": { "AxB": { attempts, errors } } }`; partitioned per user so each child's adaptive stats are independent
   - `mult_player_name` — last-used player name
   - `mult_lang` — chosen UI language (`ca`/`es`/`en`)
@@ -20,7 +20,7 @@ A single-page web app (in Catalan) for an 8-year-old to practice multiplication 
 - **Font**: Nunito (loaded from Google Fonts)
 - **Input**: On-screen number pad + "Comprova/Check" button always visible; keyboard+Enter also works on desktop; on touch-only devices the native keyboard is suppressed so kids use the on-screen pad
 
-## Game Modes
+## Maths Game Modes
 All modes have 20 questions. The timer is per-question, not global.
 - **Sense limit (Free mode)**: No time limit per question, x1 multiplier
 - **5 segons**: 5s per question, x3 score multiplier
@@ -28,7 +28,7 @@ All modes have 20 questions. The timer is per-question, not global.
 - **20 segons**: 20s per question, x1.5 score multiplier
 - If time runs out on a question, it counts as wrong and shows the correct answer
 
-## Scoring Formula
+## Maths Scoring Formula
 - Base: 10 points per correct answer
 - Streak bonus: +2 per consecutive correct (max +20 at streak of 10)
 - Formula: `(10 + min(streak, 10) * 2) * multiplier`
@@ -36,15 +36,20 @@ All modes have 20 questions. The timer is per-question, not global.
 
 ## Leaderboard
 - Top 50 scores stored in localStorage
-- Filterable by mode (all / free / 5s / 10s / 20s)
-- Shows: rank, name, score, correct/total, mode
+- One tab per ranking: tables, mixed operations, connect the dots
+- Maths tabs filter by mode (all / free / 5s / 10s / 20s)
 
 ## File Structure
 ```
-mult_practice/
-  index.html    - The entire app
-  CLAUDE.md     - This file (project context for Claude)
-  README.md     - User-facing documentation
+src/
+  App.tsx       - Screen switching, saving dots scores
+  screens/      - One file per screen
+  components/   - Shared pieces; DotsBoard is the connect-the-dots canvas
+  hooks/        - useGame (maths game), useLanguage
+  lib/game/     - Maths questions and scoring
+  lib/dots/     - Connect the dots: solver, generator, drawing rules, rendering, sound
+  lib/storage/  - localStorage helpers
+  lib/i18n/     - ca, es, en (a test checks that all have the same keys)
 ```
 
 ## Adaptive Question Selection
@@ -53,26 +58,25 @@ mult_practice/
 - `selectWeak()` and `getWeakProblems()` already read the per-user stats slice (`getErrorStats()`), so the "Les que fallo" button is automatically personalised.
 
 ## Development Notes
-- To test: just open `index.html` in a browser (no server needed)
-- All state is managed in the global `gameState` object during gameplay
-- Screens are toggled by adding/removing the `.active` class
-- Confetti animation spawns on results screen when accuracy >= 70%
+- `npm run dev`, `npm test`, `npm run lint`, `npm run build`. CI runs the last three on push to `main`, then deploys.
 
-## Connect the Dots (`public/dots.html`)
-A separate freehand puzzle for a 4-year-old, played on an iPad (finger or Apple Pencil) or with a mouse. It is one standalone HTML file that Vite copies into the build unchanged. The setup screen links to it, and its ⌂ button links back.
+## Connect the Dots (`src/lib/dots/`)
+A freehand puzzle, played with a finger, Apple Pencil or mouse. Each colour has two dots to join. Each level has exactly one solution, and space is what makes it hard.
 
-- **Logic block**: the code between `// ===== LOGIC START` and `// ===== LOGIC END` has no DOM access. `src/lib/dots/dots.test.ts` runs it, so keep those markers. Run `npm test` after any change to it.
-- **Storage**: `ctd-free-level` in `localStorage` holds the current level.
+### Game
+- Easy, medium and hard start at different stages (`START_STAGE`) and get harder every two levels. Levels are random each game.
+- A level gives `(stage + 1) * 10` points, or half as much again if no finished line was removed (`Board.clean`). There is no timer.
+- Finish saves the score. Finishing with no level solved saves nothing.
 
-### Rules
-- A line starts on a dot and ends as soon as it reaches another dot of its own colour. Lifting anywhere else discards it.
-- A dot of another colour stops the line. It goes on only if the finger comes back to where it stopped.
-- A new line that runs into an old one removes the old one. Tapping a line erases it. ↺ restarts the level.
-- The level is won when each colour's dots form one connected group.
+### Drawing rules (`strokes.ts`)
+- A line starts on a dot and ends on reaching the other dot of its colour. Lifting anywhere else discards it.
+- A line slides round another colour's dot that the pen brushes, and stops if the pen goes well into it. It goes on if the pen comes back to where it stopped.
+- A new line that runs into an old one removes the old one. Tapping a line erases it. Starting again from a joined dot replaces its line.
 
-### Level generation
-- Level N is always the same puzzle, seeded by its number. `levelSpec()` sets the board size, colours and dots for each level band.
-- Dots sit on a hidden n×n lattice, placed at random or with mirror or half-turn symmetry. Each cell is split into 3 lanes, and each colour is routed along them as a tree of dot-to-dot lines. A layout is kept only if routing succeeds, so every level has a solution that fits thick lines.
-- Lines enter a dot only through the middle of one of its four sides, one line per side. Without this, two lines can meet at a dot's corner and the second removes the first.
-- Lanes beside other lines cost more, so solutions leave room for a wobbly finger.
-- `interest()` counts how often straight lines would hit another colour's dot or line; `levelSpec().cross` is the target, relaxed if no layout reaches it.
+### One solution (`solver.ts`, `generator.ts`)
+- "One solution" means one way to route the lines round the dots; wiggles do not count.
+- The sizes in `geometry.ts` let one line between two dots that are one empty square apart, and none between dots that touch at a corner. The drawing rules and the solver share them, so change them only together and run the tests.
+- The solver cuts the board into triangles between dots and walls and counts the ways lines can cross the sides, given the room on each. It may count too many but never too few, so a count of 1 is safe. The tests compare it with a brute-force search.
+- The generator grows random lines that nearly fill the board and puts dots at their ends. If the board has one solution, it keeps making small changes that wind the lines more, until they reach the stage's `twist`.
+- `twist()` is the difficulty: how much longer the lines must be than they look, after pulling each one tight so needless wiggles do not count. More colours or a bigger board alone does not make a level hard. Most random boards score low, so raise `twist` in `STAGES` for harder levels, and check the generation time.
+- Three or more dots per colour were dropped: there is nearly always more than one way to join them.

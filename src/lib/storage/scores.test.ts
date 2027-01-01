@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { getScores, saveScore, clearScores, filterScores } from './scores'
+import { addScore, getScores, saveScore, clearScores, filterScores } from './scores'
+import type { DotsScoreEntry } from '../../types'
+import { STORAGE_KEYS } from '../game/constants'
 
 function makeLocalStorageStub() {
   let store: Record<string, string> = {}
@@ -89,5 +91,20 @@ describe('filterScores', () => {
     const free = filterScores(scores, 'free')
     expect(free).toHaveLength(1)
     expect(free[0]!.mode).toBe('free')
+  })
+})
+
+describe('dots scores', () => {
+  const entry = (name: string, score: number): DotsScoreEntry => ({
+    name, score, levels: 3, clean: 2, difficulty: 'easy', date: '2027-01-01T00:00:00.000Z',
+  })
+
+  it('are ranked separately from the maths scores', () => {
+    saveScore('maria', 120, 10, 2, 5, [3], 'free')
+    expect(addScore(entry('a', 40), STORAGE_KEYS.dotsScores)).toBe(true)
+    expect(addScore(entry('b', 90), STORAGE_KEYS.dotsScores)).toBe(true)
+    expect(addScore(entry('c', 60), STORAGE_KEYS.dotsScores)).toBe(false)
+    expect(getScores<DotsScoreEntry>(STORAGE_KEYS.dotsScores).map((s) => s.name)).toEqual(['b', 'c', 'a'])
+    expect(getScores()).toHaveLength(1)
   })
 })

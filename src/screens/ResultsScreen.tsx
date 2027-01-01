@@ -1,42 +1,36 @@
 import { useLanguage } from '../hooks/useLanguage'
 import { Confetti } from '../components/Confetti'
-import type { GameResult } from '../types'
 
 interface Props {
-  result: GameResult
-  titleKey: string
+  title: string
+  score: number
+  stats: { val: number; label: string; color: string }[]
+  isNewRecord: boolean
+  celebrate: boolean
   onReplay: () => void
   onMenu: () => void
   onLeaderboard: () => void
 }
 
-const TOTAL = 20
-
-export function ResultsScreen({ result, titleKey, onReplay, onMenu, onLeaderboard }: Props) {
+export function ResultsScreen({
+  title, score, stats, isNewRecord, celebrate, onReplay, onMenu, onLeaderboard,
+}: Props) {
   const { tr } = useLanguage()
-  const accuracy = (result.correct + result.wrong) > 0
-    ? result.correct / (result.correct + result.wrong)
-    : 0
-  const showConfetti = accuracy >= 0.7
 
   return (
     <>
-      <Confetti active={showConfetti} />
+      <Confetti active={celebrate} />
 
       <div className="mb-6 rounded-[28px] bg-school-card px-6 py-8 text-center shadow-[0_6px_0_#e0d5c8]">
         <h2 className="mb-1 text-[2em] font-black text-school-text">
-          {tr[titleKey as keyof typeof tr] as string}
+          {title}
         </h2>
 
-        <p className="text-[3.8em] font-black text-school-orange">{result.score}</p>
+        <p className="text-[3.8em] font-black text-school-orange">{score}</p>
         <p className="mb-4 font-bold text-school-soft">{tr.points}</p>
 
-        <div className="grid grid-cols-3 gap-2.5">
-          {[
-            { val: result.correct, label: tr.stat_correct, color: 'text-school-green' },
-            { val: result.wrong,   label: tr.stat_wrong,   color: 'text-school-coral' },
-            { val: result.bestStreak, label: tr.stat_streak, color: 'text-school-orange' },
-          ].map(({ val, label, color }) => (
+        <div className="grid auto-cols-fr grid-flow-col gap-2.5">
+          {stats.map(({ val, label, color }) => (
             <div
               key={label}
               className="rounded-[16px] bg-school-card2 px-2 py-3.5 shadow-[0_3px_0_#e0d5c8]"
@@ -47,7 +41,7 @@ export function ResultsScreen({ result, titleKey, onReplay, onMenu, onLeaderboar
           ))}
         </div>
 
-        {result.isNewRecord && (
+        {isNewRecord && (
           <div className="mt-3 inline-block animate-bounce rounded-full
                           border-b-4 border-b-school-yellow-sh bg-school-yellow
                           px-5 py-1.5 text-[1.1em] font-black text-white">
@@ -86,8 +80,6 @@ export function ResultsScreen({ result, titleKey, onReplay, onMenu, onLeaderboar
           {tr.btn_leaderboard}
         </button>
       </div>
-      {/* suppress unused var warning — TOTAL is used by parent context */}
-      <span className="hidden">{TOTAL}</span>
     </>
   )
 }
