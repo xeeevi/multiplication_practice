@@ -57,3 +57,22 @@ mult_practice/
 - All state is managed in the global `gameState` object during gameplay
 - Screens are toggled by adding/removing the `.active` class
 - Confetti animation spawns on results screen when accuracy >= 70%
+
+## Connect the Dots (`public/dots.html`)
+A separate freehand puzzle for a 4-year-old, played on an iPad (finger or Apple Pencil) or with a mouse. It is one standalone HTML file that Vite copies into the build unchanged. The setup screen links to it, and its ⌂ button links back.
+
+- **Logic block**: the code between `// ===== LOGIC START` and `// ===== LOGIC END` has no DOM access. `src/lib/dots/dots.test.ts` runs it, so keep those markers. Run `npm test` after any change to it.
+- **Storage**: `ctd-free-level` in `localStorage` holds the current level.
+
+### Rules
+- A line starts on a dot and ends as soon as it reaches another dot of its own colour. Lifting anywhere else discards it.
+- A dot of another colour stops the line. It goes on only if the finger comes back to where it stopped.
+- A new line that runs into an old one removes the old one. Tapping a line erases it. ↺ restarts the level.
+- The level is won when each colour's dots form one connected group.
+
+### Level generation
+- Level N is always the same puzzle, seeded by its number. `levelSpec()` sets the board size, colours and dots for each level band.
+- Dots sit on a hidden n×n lattice, placed at random or with mirror or half-turn symmetry. Each cell is split into 3 lanes, and each colour is routed along them as a tree of dot-to-dot lines. A layout is kept only if routing succeeds, so every level has a solution that fits thick lines.
+- Lines enter a dot only through the middle of one of its four sides, one line per side. Without this, two lines can meet at a dot's corner and the second removes the first.
+- Lanes beside other lines cost more, so solutions leave room for a wobbly finger.
+- `interest()` counts how often straight lines would hit another colour's dot or line; `levelSpec().cross` is the target, relaxed if no layout reaches it.
